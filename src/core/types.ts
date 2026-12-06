@@ -16,4 +16,18 @@ export type Parameters = Record<string, InputValue>
 export type Role = 'operator' | 'reviewer' | 'reader'
 export type Snapshot = { id: string; at: string; scenario: string; parameters: Parameters; inputs: string[]; result: Result }
 export type Handoff = { runId: string; at: string; note: string }
-export type State = { items: Item[]; runs: Snapshot[]; handoffs: Handoff[]; role: Role }
+
+export type RelayFormId = 'A' | 'B'
+export type RelayCredential = { id: string; label: string; formId: RelayFormId; purpose: string }
+export type RelayReceipt = { id: string; credentialId: string; seq: number; at: string; delivered: boolean }
+export type RelayDispatch = { id: string; credentialId: string; at: string }
+export type RelayState = { receipts: RelayReceipt[]; dispatches: RelayDispatch[] }
+export type RelayFormStatus = {
+  id: RelayFormId
+  name: string
+  printing: boolean
+  waiting: boolean
+  missing: string[]
+  detail: string
+}
+export type State = { items: Item[]; runs: Snapshot[]; handoffs: Handoff[]; role: Role; relay: RelayState }

@@ -1,12 +1,23 @@
 import { fields, seedRecords } from '../domain/records'
 import { controls } from '../domain/controls'
+import {
+  acknowledgeDispatch,
+  appendStaleReceipt,
+  credentialById,
+  dispatchCredential,
+  inFlightSet,
+  seedRelay,
+} from '../domain/relay'
 import { readState, writeState } from './storage'
 import { evaluate } from '../domain/analysis'
 import { validateFields } from './validation'
 import type { Item, Parameters, Role, Snapshot, State } from './types'
 
 export function createWorkspace() {
-  let current: State = readState() ?? { items: structuredClone(seedRecords), runs: [], handoffs: [], role: 'operator' }
+  const stored = readState()
+  let current: State = stored
+    ? { ...stored, relay: stored.relay ?? seedRelay() }
+    : { items: structuredClone(seedRecords), runs: [], handoffs: [], role: 'operator', relay: seedRelay() }
   const observers = new Set<() => void>()
 
   function commit(next: State) {
@@ -65,6 +76,25 @@ export function createWorkspace() {
       if (current.handoffs.some(handoff => handoff.runId === runId)) return '这份记录已签发。'
       const handoffs = [{ runId, at: new Date().toISOString(), note: note.trim() }, ...current.handoffs]
       return commit({ ...current, handoffs })
+    },
+    carry(credentialId: string) {
+      if (current.role !== 'reviewer') return '请切换到复核员后安排下一趟捎件。'
+      if (!credentialById.has(credentialId)) return '这份凭证不存在。'
+      if (inFlightSet(current.relay).has(credentialId)) return '这份凭证已经在途，等回执即可，不要重复捎。'
+      return commit({ ...current, relay: dispatchCredential(current.relay, credentialId) })
+    },
+    receiveReceipt(dispatchId: string) {
+      if (current.role !== 'reviewer') return '请切换到复核员后登记回执。'
+      if (!current.relay.dispatches.some(item => item.id === dispatchId)) return '这笔捎件已经不存在。'
+      return commit({ ...current, relay: acknowledgeDispatch(current.relay, dispatchId) })
+    },
+    staleReceipt() {
+      if (current.role !== 'reviewer') return '请切换到复核员后演示乱序回执。'
+      return commit({ ...current, relay: appendStaleReceipt(current.relay) })
+    },
+    resetRelay() {
+      if (current.role !== 'reviewer') return '请切换到复核员后重置演示。'
+      return commit({ ...current, relay: seedRelay() })
     },
   }
 }
